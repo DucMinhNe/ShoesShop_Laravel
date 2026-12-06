@@ -424,22 +424,30 @@ class OrderController extends Controller
     }
     public function cancelOrder($id)
     {
+        $userId = auth()->id();
+        if (!$userId) {
+            return redirect()->route('login.form');
+        }
+
         $order = Order::find($id);
-        $cartItems = Cart::where('user_id', auth()->user()->id)->where('order_id', $id)->get();
-        // Update the stock of each product
+        if (!$order || (int) $order->user_id !== (int) $userId || !in_array($order->status, ['new', 'process'], true)) {
+            return redirect()->back()->with('error', 'Unable to cancel the order.');
+        }
+
+        $cartItems = Cart::where('user_id', $userId)->where('order_id', $order->id)->get();
+        // Restore stock only after confirming the order exists, belongs to the user, and is cancelable.
         foreach ($cartItems as $item) {
-        $product = Product::find($item->product_id);
-        if ($product) {
-            $product->stock += $item->quantity;
-            $product->save();
+            $product = Product::find($item->product_id);
+            if ($product) {
+                $product->stock += $item->quantity;
+                $product->save();
             }
         }
-        if ($order && ($order->status == 'new' || $order->status == 'process')) {
-            $order->status = 'cancel';
-            $order->save();
+
+        $order->status = 'cancel';
+        $order->save();
+
         return redirect()->back()->with('success', 'Order has been canceled successfully.');
-        }
-        return redirect()->back()->with('error', 'Unable to cancel the order.');
     }
     /**
      * Display the specified resource.
