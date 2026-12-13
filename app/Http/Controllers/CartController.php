@@ -63,12 +63,12 @@ class CartController extends Controller
 
 
         $product = Product::where('slug', $request->slug)->first();
-        if($product->stock <$request->quant[1]){
-            return back()->with('error','Hết hàng, bạn có thể thêm sản phẩm khác.');
-        }
-        if ( ($request->quant[1] < 1) || empty($product) ) {
+        if (empty($product) || !isset($request->quant[1]) || $request->quant[1] < 1) {
             request()->session()->flash('error','Sản phẩm không hợp lệ');
             return back();
+        }
+        if ($product->stock < $request->quant[1]) {
+            return back()->with('error','Hết hàng, bạn có thể thêm sản phẩm khác.');
         }
 
         $already_cart = Cart::where('user_id', auth()->user()->id)->where('order_id',null)->where('product_id', $product->id)->first();
@@ -102,7 +102,15 @@ class CartController extends Controller
     }
 
     public function cartDelete(Request $request){
-        $cart = Cart::find($request->id);
+        $userId = auth()->id();
+        if (!$userId) {
+            request()->session()->flash('error','Vui lòng đăng nhập');
+            return back();
+        }
+        $cart = Cart::where('id', $request->id)
+            ->where('user_id', $userId)
+            ->whereNull('order_id')
+            ->first();
         if ($cart) {
             $cart->delete();
             request()->session()->flash('success','Xóa sản phẩm trong giỏ hàng thành công');
@@ -114,17 +122,29 @@ class CartController extends Controller
 
     public function cartUpdate(Request $request){
         // dd($request->all());
+        $userId = auth()->id();
+        if (!$userId) {
+            request()->session()->flash('error','Vui lòng đăng nhập');
+            return back();
+        }
         if($request->quant){
             $error = array();
             $success = '';
             // return $request->quant;
             foreach ($request->quant as $k=>$quant) {
                 // return $k;
+                if (!isset($request->qty_id[$k])) {
+                    $error[] = 'Giỏ hàng không hợp lệ!';
+                    continue;
+                }
                 $id = $request->qty_id[$k];
                 // return $id;
-                $cart = Cart::find($id);
+                $cart = Cart::where('id', $id)
+                    ->where('user_id', $userId)
+                    ->whereNull('order_id')
+                    ->first();
                 // return $cart;
-                if($quant > 0 && $cart) {
+                if($quant > 0 && $cart && $cart->product) {
                     // return $quant;
 
                     if($cart->product->stock < $quant){
@@ -144,7 +164,11 @@ class CartController extends Controller
                     $error[] = 'Giỏ hàng không hợp lệ!';
                 }
             }
-            return back()->with($error)->with('success', $success);
+            $response = back()->with($error);
+            if ($success !== '') {
+                $response = $response->with('success', $success);
+            }
+            return $response;
         }else{
             return back()->with('Giỏ hàng không hợp lệ!');
         }
