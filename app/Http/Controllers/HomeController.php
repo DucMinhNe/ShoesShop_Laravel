@@ -42,10 +42,18 @@ class HomeController extends Controller
     }
 
     public function profileUpdate(Request $request,$id){
-        // return $request->all();
         $user=User::findOrFail($id);
-        $data=$request->all();
-       
+
+        // Chỉ chủ tài khoản được cập nhật hồ sơ của chính mình (chặn IDOR).
+        if ((int) $user->id !== (int) auth()->id()) {
+            return response()->json(['error' => 'Bạn không có quyền cập nhật thông tin của người dùng khác'], 403);
+        }
+
+        // Chỉ cho phép các trường hồ sơ an toàn; không nhận role/status/password từ client.
+        $data=$request->validate([
+            'name' => 'sometimes|string|max:191',
+        ]);
+
        // Handle file upload
        if ($request->hasFile('photo')) {
         // Delete the old photo if it exists
@@ -67,7 +75,6 @@ class HomeController extends Controller
         // Thông báo lỗi bằng SweetAlert và chuyển hướng
         return response()->json(['error' => 'Có lỗi xảy ra khi cập nhật người dùng'], 500);
     }
-        // return redirect()->back();
     }
 
     // Order
